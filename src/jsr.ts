@@ -27,6 +27,7 @@ export function splitPackageName(fullName: PackageName): [string, string] {
  * A symbol in a package.
  */
 export interface Symbol {
+  id: string;
   kind: SymbolKind[];
   name: string;
   file: string;
@@ -38,14 +39,102 @@ export interface Symbol {
 /**
  * A kind of a {@link Symbol}.
  */
-export type SymbolKind =
-  | { kind: "Class"; char: string; title: string }
-  | { kind: "Interface"; char: string; title: string }
-  | { kind: "Function"; char: string; title: string }
-  | { kind: "Variable"; char: string; title: string }
-  | { kind: "Method"; char: string; title: string }
-  | { kind: "Property"; char: string; title: string }
-  | { kind: "TypeAlias"; char: string; title: string };
+export interface SymbolKind {
+  kind: string;
+  char: string;
+  title: string;
+}
+
+const symbolKindOrder: Record<string, number> = {
+  Class: 0,
+  Interface: 1,
+  TypeAlias: 2,
+  Variable: 3,
+  Function: 4,
+  Method: 5,
+  Property: 6,
+};
+
+function compareSymbolKinds(a: SymbolKind, b: SymbolKind): number {
+  const aOrder = symbolKindOrder[a.kind] ?? Number.MAX_SAFE_INTEGER;
+  const bOrder = symbolKindOrder[b.kind] ?? Number.MAX_SAFE_INTEGER;
+  if (aOrder !== bOrder) return aOrder - bOrder;
+  if (a.kind !== b.kind) return a.kind.localeCompare(b.kind);
+  if (a.char !== b.char) return a.char.localeCompare(b.char);
+  return a.title.localeCompare(b.title);
+}
+
+function normalizeSymbolKinds(value: unknown): SymbolKind[] {
+  if (!Array.isArray(value)) return [];
+  const kinds = value
+    .filter((kind): kind is Record<string, unknown> => {
+      return kind != null && typeof kind === "object";
+    })
+    .map((kind) => ({
+      kind: typeof kind.kind === "string" ? kind.kind : "",
+      char: typeof kind.char === "string" ? kind.char : "",
+      title: typeof kind.title === "string" ? kind.title : "",
+    }))
+    .filter((kind) =>
+      kind.kind.length > 0 && kind.char.length > 0 && kind.title.length > 0
+    )
+    .sort(compareSymbolKinds);
+  return kinds.filter((kind, index) =>
+    index === 0 ||
+    compareSymbolKinds(kinds[index - 1], kind) !== 0
+  );
+}
+
+function normalizeSymbol(value: unknown): Symbol | null {
+  if (value == null || typeof value !== "object") return null;
+  const node = value as Record<string, unknown>;
+  if (
+    typeof node.id !== "string" || typeof node.name !== "string" ||
+    typeof node.file !== "string" || typeof node.url !== "string"
+  ) {
+    return null;
+  }
+  const kind = normalizeSymbolKinds(node.kind);
+  if (kind.length < 1) return null;
+  return {
+    id: node.id,
+    kind,
+    name: node.name,
+    file: node.file,
+    doc: typeof node.doc === "string" ? node.doc : "",
+    url: node.url,
+    deprecated: node.deprecated === true,
+  };
+}
+
+function compareSymbolPriority(
+  a: Pick<Symbol, "file" | "url">,
+  b: Pick<Symbol, "file" | "url">,
+): number {
+  const aRootFile = a.file === "." ? 0 : 1;
+  const bRootFile = b.file === "." ? 0 : 1;
+  if (aRootFile !== bRootFile) return aRootFile - bRootFile;
+  const aRootUrl = a.url.includes("/doc/~/") ? 0 : 1;
+  const bRootUrl = b.url.includes("/doc/~/") ? 0 : 1;
+  if (aRootUrl !== bRootUrl) return aRootUrl - bRootUrl;
+  if (a.file.length !== b.file.length) return a.file.length - b.file.length;
+  if (a.url.length !== b.url.length) return a.url.length - b.url.length;
+  return a.url.localeCompare(b.url);
+}
+
+function upsertIndex(
+  index: Index,
+  key: string,
+  symbol: Symbol,
+  label: string,
+  url: string,
+) {
+  const entry = { ...symbol, label, url };
+  const existing = index[key];
+  if (existing == null || compareSymbolPriority(entry, existing) < 0) {
+    index[key] = entry;
+  }
+}
 
 /**
  * Get the symbols in a package.
@@ -65,7 +154,10 @@ export async function fetchSymbols(
   );
   // deno-lint-ignore no-explicit-any
   const json = await response.json() as any;
-  return json.nodes;
+  if (!Array.isArray(json.nodes)) return [];
+  return json.nodes
+    .map(normalizeSymbol)
+    .filter((symbol: Symbol | null): symbol is Symbol => symbol != null);
 }
 
 /**
@@ -95,7 +187,7 @@ export async function fetchIndex(
   );
   const index: Index = {};
   for (const symbol of symbols) {
-    const kinds = symbol.kind.map((kind: SymbolKind) => kind.kind);
+    const kinds = symbol.kind.map((kind) => kind.kind);
     let label: string;
     if (
       kinds.includes("Class") || kinds.includes("Interface") ||
@@ -109,39 +201,46 @@ export async function fetchIndex(
     } else if (kinds.includes("Property")) {
       label = symbol.name.replace(/\.prototype\./, ".");
     } else {
-      throw new Error(`Unknown kind: ${JSON.stringify(symbol.kind)}`);
+      label = symbol.name;
     }
-    if (label in index) continue;
     const url = "https://jsr.io/" + symbol.url.replace(/^\/+/, "");
-    index[label] = { ...symbol, label, url };
+    upsertIndex(index, label, symbol, label, url);
     if (kinds.includes("Class")) {
-      index[`new ${label}`] = {
-        ...symbol,
-        label: `new ${label}`,
-        url: `${url}#constructors`,
-      };
-      index[`new ${label}()`] = {
-        ...symbol,
-        label: `new ${label}`,
-        url: `${url}#constructors`,
-      };
+      upsertIndex(
+        index,
+        `new ${label}`,
+        symbol,
+        `new ${label}`,
+        `${url}#constructors`,
+      );
+      upsertIndex(
+        index,
+        `new ${label}()`,
+        symbol,
+        `new ${label}`,
+        `${url}#constructors`,
+      );
     }
     if (kinds.includes("Method") || kinds.includes("Property")) {
-      index[`~${label}`] = {
-        ...symbol,
-        label: label.replace(/^[^.]+\./, ""),
+      upsertIndex(
+        index,
+        `~${label}`,
+        symbol,
+        label.replace(/^[^.]+\./, ""),
         url,
-      };
+      );
     }
     if (kinds.includes("Method")) {
       // JSR has a bug that properties are recognized as methods.
-      label = label.replace(/\(\)$/, "");
-      index[label] = { ...symbol, label, url };
-      index[`~${label}`] = {
-        ...symbol,
-        label: label.replace(/^[^.]+\./, ""),
+      const propertyLikeLabel = label.replace(/\(\)$/, "");
+      upsertIndex(index, propertyLikeLabel, symbol, propertyLikeLabel, url);
+      upsertIndex(
+        index,
+        `~${propertyLikeLabel}`,
+        symbol,
+        propertyLikeLabel.replace(/^[^.]+\./, ""),
         url,
-      };
+      );
     }
   }
   return index;
