@@ -33,7 +33,8 @@ jobs:
         deno-version: v2.x
     - uses: actions/setup-node@v4
       with:
-        node-version: lts/*
+        node-version: 24.x
+        registry-url: https://registry.npmjs.org
     - if: github.ref_type == 'branch'
       run: |
         jq \
@@ -45,15 +46,14 @@ jobs:
     - if: github.ref_type == 'tag'
       run: '[[ "$(jq -r .version deno.json)" = "$GITHUB_REF_NAME" ]]'
     - run: 'deno task dnt "$(jq -r .version deno.json)"'
-    - run: |
+    - name: Publish npm package
+      run: |
         set -ex
-        npm config set //registry.npmjs.org/:_authToken "$NPM_AUTH_TOKEN"
+        # npm trusted publishing uses this job's OIDC token; no npm auth token is required.
         if [[ "$GITHUB_REF_TYPE" = "tag" ]]; then
-          npm publish --provenance --access public
+          npm publish --access public
         else
-          npm publish --provenance --access public --tag dev
+          npm publish --access public --tag dev
         fi
-      env:
-        NPM_AUTH_TOKEN: ${{ secrets.NPM_AUTH_TOKEN }}
       working-directory: ${{ github.workspace }}/npm/
     - run: deno publish --allow-dirty
