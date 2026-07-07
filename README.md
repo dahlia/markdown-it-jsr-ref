@@ -68,10 +68,13 @@ The plugin recognizes backtick-enclosed symbols as JSR references.
 - `new ClassName()`
 - `InterfaceName`
 - `TypeAliasName`
+- `functionName`
 - `functionName()`
 - `ClassName.accessorName`
+- `ClassName.methodName`
 - `ClassName.methodName()`
 - `Interface.propertyName`
+- `Interface.callSignatureName`
 - `Interface.callSignatureName()`
 ~~~~
 
@@ -80,7 +83,9 @@ the class or interface name after rendering:
 
 ~~~~ markdown
 - `~ClassName.accessorName`
+- `~ClassName.methodName`
 - `~ClassName.methodName()`
 - `~Interface.propertyName`
+- `~Interface.callSignatureName`
 - `~Interface.callSignatureName()`
 ~~~~

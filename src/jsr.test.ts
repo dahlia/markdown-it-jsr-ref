@@ -203,6 +203,7 @@ Deno.test("fetchIndex() prefers canonical root documentation entries", async () 
       index["map()"]?.url,
       "https://jsr.io/@hongminhee/aitertools@0.6.0/doc/~/map",
     );
+    assertEquals(index["map"]?.label, "map()");
     assertEquals(
       index["Range.at()"]?.url,
       "https://jsr.io/@hongminhee/aitertools@0.6.0/doc/~/Range.prototype.at",

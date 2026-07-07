@@ -294,6 +294,10 @@ function buildIndex(symbols: Symbol[]): Index {
     }
     const url = "https://jsr.io/" + symbol.url.replace(/^\/+/, "");
     upsertIndex(index, label, symbol, label, url);
+    if (kinds.includes("Function")) {
+      const labelWithoutCall = label.replace(/\(\)$/, "");
+      upsertIndex(index, labelWithoutCall, symbol, label, url);
+    }
     if (kinds.includes("Class")) {
       upsertIndex(
         index,
@@ -320,14 +324,13 @@ function buildIndex(symbols: Symbol[]): Index {
       );
     }
     if (kinds.includes("Method")) {
-      // JSR has a bug that properties are recognized as methods.
-      const propertyLikeLabel = label.replace(/\(\)$/, "");
-      upsertIndex(index, propertyLikeLabel, symbol, propertyLikeLabel, url);
+      const labelWithoutCall = label.replace(/\(\)$/, "");
+      upsertIndex(index, labelWithoutCall, symbol, labelWithoutCall, url);
       upsertIndex(
         index,
-        `~${propertyLikeLabel}`,
+        `~${labelWithoutCall}`,
         symbol,
-        propertyLikeLabel.replace(/^[^.]+\./, ""),
+        labelWithoutCall.replace(/^[^.]+\./, ""),
         url,
       );
     }

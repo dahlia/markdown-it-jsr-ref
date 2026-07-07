@@ -8,8 +8,11 @@ const text = `\
 - \`Range\`
 - \`new Range()\`
 - \`Range.at()\`
+- \`Range.at\`
 - \`~Range.at()\`
+- \`~Range.at\`
 - \`take()\`
+- \`take\`
 - [code already inside a link: \`Range\`](test.html)
 `;
 
@@ -18,9 +21,12 @@ const text2 = `
 - \`Federation\`
 - \`new MemoryKvStore()\`
 - \`Federation.fetch()\`
+- \`Federation.fetch\`
 - \`configure()\`
+- \`configure\`
 - \`Logger\`
 - \`Logger.with()\`
+- \`Logger.with\`
 `;
 
 Deno.test("jsrRef()", async (t) => {
@@ -256,7 +262,7 @@ Deno.test("jsrRef() caches fallback docs version", async () => {
       cachePath,
     });
     const cache = JSON.parse(await Deno.readTextFile(cachePath));
-    assertEquals(cache.cacheVersion, 2);
+    assertEquals(cache.cacheVersion, 3);
     assertEquals(cache.package, "@fedify/botkit");
     assertEquals(cache.version, "0.5.0-dev.298+a8b6a5fd");
     assertEquals(cache.docsVersion, "0.4.4");
@@ -265,6 +271,72 @@ Deno.test("jsrRef() caches fallback docs version", async () => {
       cache.index.FollowEventHandler.url,
       "https://jsr.io/@fedify/botkit@0.4.4/doc/~/FollowEventHandler",
     );
+  } finally {
+    globalThis.fetch = originalFetch;
+    await Deno.remove(cachePath);
+  }
+});
+
+Deno.test("jsrRef() ignores stale cache versions", async () => {
+  const originalFetch = globalThis.fetch;
+  const cachePath = await Deno.makeTempFile();
+  let docsSearchCalls = 0;
+  await Deno.writeTextFile(
+    cachePath,
+    JSON.stringify({
+      cacheVersion: 2,
+      package: "@logtape/logtape",
+      version: "0.8.2",
+      docsVersion: "0.8.2",
+      index: {
+        configure: {
+          label: "configure",
+          url: "https://example.com/stale",
+        },
+      },
+    }),
+  );
+  globalThis.fetch = ((input: string | URL | Request) => {
+    const url = input.toString();
+    if (url.endsWith("/0.8.2/docs/search")) {
+      docsSearchCalls++;
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            kind: "search",
+            nodes: [
+              {
+                id: "namespace_configure",
+                kind: [{ kind: "Function", char: "f", title: "Function" }],
+                name: "configure",
+                file: ".",
+                doc: "Configures logging.",
+                url: "/@logtape/logtape@0.8.2/doc/~/configure",
+                deprecated: false,
+              },
+            ],
+          }),
+        ),
+      );
+    }
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  }) as typeof fetch;
+  try {
+    const md = new MarkdownIt();
+    md.use(
+      await jsrRef({
+        package: "@logtape/logtape",
+        version: "0.8.2",
+        cachePath,
+      }),
+    );
+    assertEquals(
+      md.render("`configure`"),
+      '<p><a href="https://jsr.io/@logtape/logtape@0.8.2/doc/~/configure"><code>configure()</code></a></p>\n',
+    );
+    const cache = JSON.parse(await Deno.readTextFile(cachePath));
+    assertEquals(cache.cacheVersion, 3);
+    assertEquals(docsSearchCalls, 1);
   } finally {
     globalThis.fetch = originalFetch;
     await Deno.remove(cachePath);

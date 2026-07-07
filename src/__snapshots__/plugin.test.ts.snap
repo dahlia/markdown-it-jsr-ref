@@ -6,7 +6,10 @@ snapshot[`jsrRef() 1`] = `
 <li><a href="https://jsr.io/@hongminhee/aitertools@0.6.0/doc/~/Range"><code>Range</code></a></li>
 <li><a href="https://jsr.io/@hongminhee/aitertools@0.6.0/doc/~/Range#constructors"><code>new Range</code></a></li>
 <li><a href="https://jsr.io/@hongminhee/aitertools@0.6.0/doc/~/Range.prototype.at"><code>Range.at()</code></a></li>
+<li><a href="https://jsr.io/@hongminhee/aitertools@0.6.0/doc/~/Range.prototype.at"><code>Range.at</code></a></li>
 <li><a href="https://jsr.io/@hongminhee/aitertools@0.6.0/doc/~/Range.prototype.at"><code>at()</code></a></li>
+<li><a href="https://jsr.io/@hongminhee/aitertools@0.6.0/doc/~/Range.prototype.at"><code>at</code></a></li>
+<li><a href="https://jsr.io/@hongminhee/aitertools@0.6.0/doc/~/take"><code>take()</code></a></li>
 <li><a href="https://jsr.io/@hongminhee/aitertools@0.6.0/doc/~/take"><code>take()</code></a></li>
 <li><a href="test.html">code already inside a link: <code>Range</code></a></li>
 </ul>
@@ -19,9 +22,12 @@ snapshot[`jsrRef() 2`] = `
 <li><a href="https://jsr.io/@fedify/fedify@1.4.5/doc/federation/~/Federation"><code>Federation</code></a></li>
 <li><a href="https://jsr.io/@fedify/fedify@1.4.5/doc/federation/~/MemoryKvStore#constructors"><code>new MemoryKvStore</code></a></li>
 <li><a href="https://jsr.io/@fedify/fedify@1.4.5/doc/~/Federation.fetch"><code>Federation.fetch()</code></a></li>
+<li><a href="https://jsr.io/@fedify/fedify@1.4.5/doc/~/Federation.fetch"><code>Federation.fetch</code></a></li>
+<li><a href="https://jsr.io/@logtape/logtape@0.8.2/doc/~/configure"><code>configure()</code></a></li>
 <li><a href="https://jsr.io/@logtape/logtape@0.8.2/doc/~/configure"><code>configure()</code></a></li>
 <li><a href="https://jsr.io/@logtape/logtape@0.8.2/doc/~/Logger"><code>Logger</code></a></li>
 <li><a href="https://jsr.io/@logtape/logtape@0.8.2/doc/~/Logger.with"><code>Logger.with()</code></a></li>
+<li><a href="https://jsr.io/@logtape/logtape@0.8.2/doc/~/Logger.with"><code>Logger.with</code></a></li>
 </ul>
 '
 `;

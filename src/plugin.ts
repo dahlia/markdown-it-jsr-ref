@@ -47,7 +47,7 @@ export async function jsrRef(options: Options): Promise<PluginSimple> {
     }
     if (
       cacheJson != null && cacheJson.package === options.package &&
-      cacheJson.cacheVersion === 2 &&
+      cacheJson.cacheVersion === 3 &&
       cacheJson.version === version &&
       typeof cacheJson.docsVersion === "string"
     ) {
@@ -74,7 +74,7 @@ export async function jsrRef(options: Options): Promise<PluginSimple> {
     await Deno.writeTextFile(
       options.cachePath,
       JSON.stringify({
-        cacheVersion: 2,
+        cacheVersion: 3,
         package: options.package,
         version,
         docsVersion: indexVersion,
