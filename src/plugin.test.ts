@@ -64,4 +64,81 @@ Deno.test("jsrRef()", async (t) => {
   await assertSnapshot(t, rendered3);
 });
 
-// cSpell: ignore hongminhee aitertools
+Deno.test("jsrRef() caches fallback docs version", async () => {
+  const originalFetch = globalThis.fetch;
+  const cachePath = await Deno.makeTempFile();
+  let docsSearchCalls = 0;
+  const stableSymbol = {
+    kind: [{ kind: "TypeAlias", char: "T", title: "Type Alias" }],
+    name: "FollowEventHandler",
+    file: ".",
+    doc: "An event handler for a follow request to the bot.",
+    url: "/@fedify/botkit@0.4.4/doc/~/FollowEventHandler",
+    deprecated: false,
+  };
+  globalThis.fetch = ((input: string | URL | Request) => {
+    const url = input.toString();
+    if (url === "https://jsr.io/@fedify/botkit/meta.json") {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            latest: "0.4.4",
+            versions: {
+              "0.4.4": {},
+              "0.5.0-dev.298+a8b6a5fd": {},
+            },
+          }),
+        ),
+      );
+    }
+    if (url.endsWith("/0.5.0-dev.298%2Ba8b6a5fd/docs/search")) {
+      docsSearchCalls++;
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            code: "docsOnlyForLatestVersion",
+            message:
+              "Documentation is only available for the latest version of a package.",
+          }),
+          { status: 404, statusText: "Not Found" },
+        ),
+      );
+    }
+    if (url.endsWith("/0.4.4/docs/search")) {
+      docsSearchCalls++;
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ kind: "search", nodes: [stableSymbol] }),
+        ),
+      );
+    }
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  }) as typeof fetch;
+  try {
+    await jsrRef({
+      package: "@fedify/botkit",
+      version: "unstable",
+      cachePath,
+    });
+    await jsrRef({
+      package: "@fedify/botkit",
+      version: "unstable",
+      cachePath,
+    });
+    const cache = JSON.parse(await Deno.readTextFile(cachePath));
+    assertEquals(cache.cacheVersion, 2);
+    assertEquals(cache.package, "@fedify/botkit");
+    assertEquals(cache.version, "0.5.0-dev.298+a8b6a5fd");
+    assertEquals(cache.docsVersion, "0.4.4");
+    assertEquals(docsSearchCalls, 2);
+    assertEquals(
+      cache.index.FollowEventHandler.url,
+      "https://jsr.io/@fedify/botkit@0.4.4/doc/~/FollowEventHandler",
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    await Deno.remove(cachePath);
+  }
+});
+
+// cSpell: ignore hongminhee aitertools botkit
