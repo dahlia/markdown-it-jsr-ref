@@ -2,7 +2,8 @@ import { escape } from "@std/html";
 import type MarkdownIt from "markdown-it";
 import type { PluginSimple } from "markdown-it";
 import {
-  fetchIndex,
+  fetchDocsLatestVersion,
+  fetchIndexWithVersion,
   fetchLatestVersion,
   type Index,
   type PackageName,
@@ -34,6 +35,7 @@ export async function jsrRef(options: Options): Promise<PluginSimple> {
   }
   if (version == null) throw new Error("No version found.");
   let cachedIndex: Index | null = null;
+  let indexVersion = version;
   if (options.cachePath != null) {
     // deno-lint-ignore no-explicit-any
     let cacheJson: any | null = null;
@@ -45,21 +47,37 @@ export async function jsrRef(options: Options): Promise<PluginSimple> {
     }
     if (
       cacheJson != null && cacheJson.package === options.package &&
-      cacheJson.version === version
+      cacheJson.cacheVersion === 2 &&
+      cacheJson.version === version &&
+      typeof cacheJson.docsVersion === "string"
     ) {
-      cachedIndex = cacheJson.index;
+      const docsVersion = cacheJson.docsVersion as Version;
+      if (
+        docsVersion === version ||
+        docsVersion === await fetchDocsLatestVersion(options.package)
+      ) {
+        cachedIndex = cacheJson.index;
+        indexVersion = docsVersion;
+      }
     }
   }
-  const index = cachedIndex ?? await fetchIndex(
-    options.package,
-    version,
-  );
+  let index = cachedIndex;
+  if (index == null) {
+    const result = await fetchIndexWithVersion(
+      options.package,
+      version,
+    );
+    index = result.index;
+    indexVersion = result.version;
+  }
   if (options.cachePath != null && cachedIndex == null) {
     await Deno.writeTextFile(
       options.cachePath,
       JSON.stringify({
+        cacheVersion: 2,
         package: options.package,
         version,
+        docsVersion: indexVersion,
         index,
       }),
     );

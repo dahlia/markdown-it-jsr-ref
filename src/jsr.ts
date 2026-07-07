@@ -136,6 +136,112 @@ function upsertIndex(
   }
 }
 
+interface JsrError {
+  code?: string;
+  message?: string;
+}
+
+interface FetchSymbolsResult {
+  symbols: Symbol[];
+  version: Version;
+}
+
+/**
+ * Fetch the docs-latest version of a package.
+ * @param packageName A package name including the scope.
+ * @returns The latest version JSR serves documentation for.
+ */
+export async function fetchDocsLatestVersion(
+  packageName: PackageName,
+): Promise<Version | null> {
+  const response = await fetch(`https://jsr.io/${packageName}/meta.json`);
+  // deno-lint-ignore no-explicit-any
+  const json = await response.json() as any;
+  return typeof json.latest === "string" ? json.latest as Version : null;
+}
+
+async function fetchSymbolsForVersion(
+  packageName: PackageName,
+  version: Version,
+): Promise<{ response: Response; json: unknown }> {
+  const [scope, name] = splitPackageName(packageName);
+  const response = await fetch(
+    `https://jsr.io/api/scopes/${scope}/packages/${name}/versions/${
+      encodeURIComponent(version)
+    }/docs/search`,
+  );
+  const json = await response.json();
+  return { response, json };
+}
+
+function formatJsrError(json: unknown): string {
+  const error = json as JsrError;
+  if (typeof error.code !== "string" && typeof error.message !== "string") {
+    return "";
+  }
+  const details = [error.code, error.message].filter((value) =>
+    typeof value === "string" && value.length > 0
+  );
+  return ` (${details.join(": ")})`;
+}
+
+function getSymbolsFromResponse(
+  json: unknown,
+  packageName: PackageName,
+  version: Version,
+): Symbol[] {
+  // deno-lint-ignore no-explicit-any
+  const nodes = (json as any).nodes;
+  if (!Array.isArray(nodes)) {
+    throw new Error(
+      `Unexpected JSR docs search response for ${packageName}@${version}: ` +
+        "missing nodes.",
+    );
+  }
+  return nodes
+    .map(normalizeSymbol)
+    .filter((symbol: Symbol | null): symbol is Symbol => symbol != null);
+}
+
+async function fetchSymbolsWithVersion(
+  packageName: PackageName,
+  version: Version,
+): Promise<FetchSymbolsResult> {
+  const { response, json } = await fetchSymbolsForVersion(packageName, version);
+  if (response.ok) {
+    return {
+      symbols: getSymbolsFromResponse(json, packageName, version),
+      version,
+    };
+  }
+  const error = json as JsrError;
+  if (error.code === "docsOnlyForLatestVersion") {
+    const docsVersion = await fetchDocsLatestVersion(packageName);
+    if (docsVersion != null && docsVersion !== version) {
+      const retry = await fetchSymbolsForVersion(packageName, docsVersion);
+      if (retry.response.ok) {
+        return {
+          symbols: getSymbolsFromResponse(retry.json, packageName, docsVersion),
+          version: docsVersion,
+        };
+      }
+      throw new Error(
+        `JSR docs search failed for ${packageName}@${docsVersion}: ` +
+          `${retry.response.status} ${retry.response.statusText}` +
+          formatJsrError(retry.json),
+      );
+    }
+    throw new Error(
+      `JSR documentation for ${packageName}@${version} is only available ` +
+        "for the latest docs version, but that version could not be resolved.",
+    );
+  }
+  throw new Error(
+    `JSR docs search failed for ${packageName}@${version}: ` +
+      `${response.status} ${response.statusText}` + formatJsrError(json),
+  );
+}
+
 /**
  * Get the symbols in a package.
  * @param packageName A package name including the scope.
@@ -146,18 +252,7 @@ export async function fetchSymbols(
   packageName: PackageName,
   version: Version,
 ): Promise<Symbol[]> {
-  const [scope, name] = splitPackageName(packageName);
-  const response = await fetch(
-    `https://jsr.io/api/scopes/${scope}/packages/${name}/versions/${
-      encodeURIComponent(version)
-    }/docs/search`,
-  );
-  // deno-lint-ignore no-explicit-any
-  const json = await response.json() as any;
-  if (!Array.isArray(json.nodes)) return [];
-  return json.nodes
-    .map(normalizeSymbol)
-    .filter((symbol: Symbol | null): symbol is Symbol => symbol != null);
+  return (await fetchSymbolsWithVersion(packageName, version)).symbols;
 }
 
 /**
@@ -171,20 +266,14 @@ export type IndexEntry = Symbol & { label: string };
 export type Index = Record<string, IndexEntry>;
 
 /**
- * Get the index of a package.
- * @param packageName A package name including the scope.
- * @param version A version string.
- * @param progress A callback to report the progress.
- * @returns The index of a package.
+ * An index and the version JSR served documentation for.
  */
-export async function fetchIndex(
-  packageName: PackageName,
-  version: Version,
-): Promise<Index> {
-  const symbols = await fetchSymbols(
-    packageName,
-    version,
-  );
+export interface FetchIndexResult {
+  index: Index;
+  version: Version;
+}
+
+function buildIndex(symbols: Symbol[]): Index {
   const index: Index = {};
   for (const symbol of symbols) {
     const kinds = symbol.kind.map((kind) => kind.kind);
@@ -244,6 +333,36 @@ export async function fetchIndex(
     }
   }
   return index;
+}
+
+/**
+ * Get the index of a package and the version JSR served documentation for.
+ * @param packageName A package name including the scope.
+ * @param version A version string.
+ * @returns The index of a package and the resolved docs version.
+ */
+export async function fetchIndexWithVersion(
+  packageName: PackageName,
+  version: Version,
+): Promise<FetchIndexResult> {
+  const { symbols, version: docsVersion } = await fetchSymbolsWithVersion(
+    packageName,
+    version,
+  );
+  return { index: buildIndex(symbols), version: docsVersion };
+}
+
+/**
+ * Get the index of a package.
+ * @param packageName A package name including the scope.
+ * @param version A version string.
+ * @returns The index of a package.
+ */
+export async function fetchIndex(
+  packageName: PackageName,
+  version: Version,
+): Promise<Index> {
+  return (await fetchIndexWithVersion(packageName, version)).index;
 }
 
 /**
