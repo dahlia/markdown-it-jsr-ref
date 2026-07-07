@@ -24,44 +24,164 @@ const text2 = `
 `;
 
 Deno.test("jsrRef()", async (t) => {
-  const md = new MarkdownIt();
-  md.use(
-    await jsrRef({
-      package: "@hongminhee/aitertools",
-      version: "0.6.0",
-    }),
-  );
-  const rendered = md.render(text);
-  await assertSnapshot(t, rendered);
+  const originalFetch = globalThis.fetch;
+  const cachePath = await Deno.makeTempFile();
+  const cachePath2 = await Deno.makeTempFile();
+  const cachePath3 = await Deno.makeTempFile();
+  globalThis.fetch = ((input: string | URL | Request) => {
+    const url = input.toString();
+    if (url.endsWith("/0.6.0/docs/search")) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            kind: "search",
+            nodes: [
+              {
+                kind: [{ kind: "Class", char: "c", title: "Class" }],
+                name: "Range",
+                file: ".",
+                doc: "An immutable sequence of numbers.",
+                url: "/@hongminhee/aitertools@0.6.0/doc/~/Range",
+                deprecated: false,
+              },
+              {
+                kind: [{ kind: "Method", char: "m", title: "Method" }],
+                name: "Range.prototype.at",
+                file: ".",
+                doc: "Returns the element at the specified index.",
+                url: "/@hongminhee/aitertools@0.6.0/doc/~/Range.prototype.at",
+                deprecated: false,
+              },
+              {
+                kind: [{ kind: "Function", char: "f", title: "Function" }],
+                name: "take",
+                file: ".",
+                doc: "Takes elements from an async iterable.",
+                url: "/@hongminhee/aitertools@0.6.0/doc/~/take",
+                deprecated: false,
+              },
+            ],
+          }),
+        ),
+      );
+    }
+    if (url.endsWith("/1.4.5/docs/search")) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            kind: "search",
+            nodes: [
+              {
+                kind: [{ kind: "Class", char: "c", title: "Class" }],
+                name: "Federation",
+                file: "federation",
+                doc: "Represents a federation.",
+                url: "/@fedify/fedify@1.4.5/doc/federation/~/Federation",
+                deprecated: false,
+              },
+              {
+                kind: [{ kind: "Class", char: "c", title: "Class" }],
+                name: "MemoryKvStore",
+                file: "federation",
+                doc: "An in-memory key-value store.",
+                url: "/@fedify/fedify@1.4.5/doc/federation/~/MemoryKvStore",
+                deprecated: false,
+              },
+              {
+                kind: [{ kind: "Method", char: "m", title: "Method" }],
+                name: "Federation.fetch",
+                file: ".",
+                doc: "Fetches a request.",
+                url: "/@fedify/fedify@1.4.5/doc/~/Federation.fetch",
+                deprecated: false,
+              },
+            ],
+          }),
+        ),
+      );
+    }
+    if (url.endsWith("/0.8.2/docs/search")) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            kind: "search",
+            nodes: [
+              {
+                kind: [{ kind: "Function", char: "f", title: "Function" }],
+                name: "configure",
+                file: ".",
+                doc: "Configures logging.",
+                url: "/@logtape/logtape@0.8.2/doc/~/configure",
+                deprecated: false,
+              },
+              {
+                kind: [{ kind: "Class", char: "c", title: "Class" }],
+                name: "Logger",
+                file: ".",
+                doc: "A logger.",
+                url: "/@logtape/logtape@0.8.2/doc/~/Logger",
+                deprecated: false,
+              },
+              {
+                kind: [{ kind: "Method", char: "m", title: "Method" }],
+                name: "Logger.with",
+                file: ".",
+                doc: "Returns a logger with context.",
+                url: "/@logtape/logtape@0.8.2/doc/~/Logger.with",
+                deprecated: false,
+              },
+            ],
+          }),
+        ),
+      );
+    }
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  }) as typeof fetch;
+  try {
+    const md = new MarkdownIt();
+    md.use(
+      await jsrRef({
+        package: "@hongminhee/aitertools",
+        version: "0.6.0",
+      }),
+    );
+    const rendered = md.render(text);
+    await assertSnapshot(t, rendered);
 
-  const md2 = new MarkdownIt();
-  md2.use(
-    await jsrRef({
-      package: "@hongminhee/aitertools",
-      version: "0.6.0",
-      cachePath: ".jsr-cache.json",
-    }),
-  );
-  const rendered2 = md.render(text);
-  assertEquals(rendered, rendered2);
+    const md2 = new MarkdownIt();
+    md2.use(
+      await jsrRef({
+        package: "@hongminhee/aitertools",
+        version: "0.6.0",
+        cachePath,
+      }),
+    );
+    const rendered2 = md2.render(text);
+    assertEquals(rendered, rendered2);
 
-  const md3 = new MarkdownIt();
-  md3.use(
-    await jsrRef({
-      package: "@fedify/fedify",
-      version: "1.4.5",
-      cachePath: ".jsr-cache2.json",
-    }),
-  );
-  md3.use(
-    await jsrRef({
-      package: "@logtape/logtape",
-      version: "0.8.2",
-      cachePath: ".jsr-cache3.json",
-    }),
-  );
-  const rendered3 = md3.render(text2);
-  await assertSnapshot(t, rendered3);
+    const md3 = new MarkdownIt();
+    md3.use(
+      await jsrRef({
+        package: "@fedify/fedify",
+        version: "1.4.5",
+        cachePath: cachePath2,
+      }),
+    );
+    md3.use(
+      await jsrRef({
+        package: "@logtape/logtape",
+        version: "0.8.2",
+        cachePath: cachePath3,
+      }),
+    );
+    const rendered3 = md3.render(text2);
+    await assertSnapshot(t, rendered3);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await Deno.remove(cachePath);
+    await Deno.remove(cachePath2);
+    await Deno.remove(cachePath3);
+  }
 });
 
 Deno.test("jsrRef() caches fallback docs version", async () => {

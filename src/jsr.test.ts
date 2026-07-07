@@ -1,5 +1,4 @@
 import { assertEquals } from "@std/assert/equals";
-import { assertSnapshot } from "@std/testing/snapshot";
 import {
   fetchIndex,
   fetchIndexWithVersion,
@@ -12,12 +11,34 @@ Deno.test("splitPackageName()", () => {
   assertEquals(splitPackageName("@foo/bar"), ["foo", "bar"]);
 });
 
-Deno.test("fetchSymbols()", async (t) => {
-  const symbols = await fetchSymbols(
-    "@fedify/fedify",
-    "1.1.2",
-  );
-  await assertSnapshot(t, symbols);
+Deno.test("fetchSymbols()", async () => {
+  const originalFetch = globalThis.fetch;
+  const symbol = {
+    kind: [{ kind: "Function", char: "f", title: "Function" }],
+    name: "take",
+    file: ".",
+    doc: "Takes elements from an async iterable.",
+    url: "/@hongminhee/aitertools@0.6.0/doc/~/take",
+    deprecated: false,
+  };
+  globalThis.fetch = ((input: string | URL | Request) => {
+    const url = input.toString();
+    if (url.endsWith("/0.6.0/docs/search")) {
+      return Promise.resolve(
+        new Response(JSON.stringify({ kind: "search", nodes: [symbol] })),
+      );
+    }
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  }) as typeof fetch;
+  try {
+    const symbols = await fetchSymbols(
+      "@hongminhee/aitertools",
+      "0.6.0",
+    );
+    assertEquals(symbols, [symbol]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 Deno.test("fetchSymbols() falls back to JSR docs-latest version", async () => {
@@ -136,17 +157,94 @@ Deno.test("fetchIndexWithVersion() returns fallback docs version", async () => {
   }
 });
 
-Deno.test("fetchIndex()", async (t) => {
-  const index = await fetchIndex(
-    "@hongminhee/aitertools",
-    "0.6.0",
-  );
-  await assertSnapshot(t, index);
+Deno.test("fetchIndex()", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = ((input: string | URL | Request) => {
+    const url = input.toString();
+    if (url.endsWith("/0.6.0/docs/search")) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            kind: "search",
+            nodes: [
+              {
+                kind: [{ kind: "Class", char: "c", title: "Class" }],
+                name: "Range",
+                file: ".",
+                doc: "An immutable sequence of numbers.",
+                url: "/@hongminhee/aitertools@0.6.0/doc/~/Range",
+                deprecated: false,
+              },
+              {
+                kind: [{ kind: "Method", char: "m", title: "Method" }],
+                name: "Range.prototype.at",
+                file: ".",
+                doc: "Returns the element at the specified index.",
+                url: "/@hongminhee/aitertools@0.6.0/doc/~/Range.prototype.at",
+                deprecated: false,
+              },
+              {
+                kind: [{ kind: "Function", char: "f", title: "Function" }],
+                name: "take",
+                file: ".",
+                doc: "Takes elements from an async iterable.",
+                url: "/@hongminhee/aitertools@0.6.0/doc/~/take",
+                deprecated: false,
+              },
+            ],
+          }),
+        ),
+      );
+    }
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  }) as typeof fetch;
+  try {
+    const index = await fetchIndex(
+      "@hongminhee/aitertools",
+      "0.6.0",
+    );
+    assertEquals(
+      index.Range.url,
+      "https://jsr.io/@hongminhee/aitertools@0.6.0/doc/~/Range",
+    );
+    assertEquals(
+      index["new Range"].url,
+      "https://jsr.io/@hongminhee/aitertools@0.6.0/doc/~/Range#constructors",
+    );
+    assertEquals(index["Range.at()"].label, "Range.at()");
+    assertEquals(index["~Range.at"].label, "at");
+    assertEquals(index["take()"].label, "take()");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 Deno.test("fetchLatestVersion()", async () => {
-  const v = await fetchLatestVersion("@luca/pi");
-  assertEquals(v, "1.2.0");
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = ((input: string | URL | Request) => {
+    const url = input.toString();
+    if (url === "https://jsr.io/@luca/pi/meta.json") {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            versions: {
+              "1.0.0": {},
+              "1.2.0": {},
+              "1.3.0-dev.1": {},
+              "2.0.0": { yanked: true },
+            },
+          }),
+        ),
+      );
+    }
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  }) as typeof fetch;
+  try {
+    const v = await fetchLatestVersion("@luca/pi");
+    assertEquals(v, "1.2.0");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 // cSpell: ignore fedify hongminhee aitertools luca
